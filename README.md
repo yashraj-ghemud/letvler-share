@@ -1,123 +1,109 @@
-# Letvler - Instant File Share
+# letvler-share
+> Letvler — a small React + Express app for ephemeral file sharing using random 2‑digit codes and filesystem storage.
 
-A minimalist, high-speed file sharing web application for classroom presentations.
+## Overview
+A lightweight two-tier web app: a Vite React frontend and a Node/Express backend that accepts single-file uploads, returns a 2‑digit code (00–99), and serves the file for a short time. Files are stored under backend/uploads and mappings are kept in memory.
 
-## Prerequisites
+## What it does
+- Users upload a single file via POST /upload and receive a random 2‑digit code.
+- Consumers download a file by visiting /:code on the backend; the server replies with an Express res.download().
+- Uploaded files are removed from memory and disk after 2 minutes (120000 ms) using setTimeout in backend/server.js.
+- No database is used; metadata lives in an in-memory fileMap.
 
-**Node.js must be installed on your system.**
+## Key capabilities
+- Ephemeral sharing using 2‑digit codes (00–99).
+- Automatic file deletion after exactly 2 minutes.
+- Drag & drop and file-select UI in the frontend.
+- Simple, minimal architecture intended for quick classroom sharing.
 
-If you don't have Node.js installed, download it from: https://nodejs.org/
+## Technology
+- Node.js + Express (backend/server.js)
+- Multer for multipart file handling
+- cors middleware enabled on the backend
+- React + Vite frontend (frontend/src/)
+- Tailwind CSS (frontend/tailwind.config.js)
+- Axios used by the frontend for HTTP requests
+- Files stored on the backend filesystem under backend/uploads
 
-Verify installation by running:
-```bash
-node --version
-npm --version
-```
+## Repository structure
+Top level (observed):
+- README.md (this file)
+- backend/ — Express server, multer storage, backend/uploads folder
+- frontend/ — Vite + React app, Tailwind, frontend/render.yaml
+- package-lock.json
 
-## Features
+Notable source locations:
+- backend/server.js — core upload/download logic, generateCode(), in-memory fileMap, setTimeout cleanup
+- backend/uploads — directory where uploaded files are written
+- frontend/src/App.jsx — upload UI, posts to configured BACKEND_URL and navigates to BACKEND_URL/:code
+- frontend/render.yaml — deployment guidance for Render (present in repo)
 
-- **No Database**: Pure in-memory storage
-- **2-Digit Codes**: Simple 00-99 codes for file sharing
-- **Auto-Delete**: Files automatically delete after 2 minutes
-- **Drag & Drop**: Easy file upload interface
-- **Hacker UI**: Clean, terminal-style interface
-- **URL Access**: Direct download via `letvler.com/99` format
+## Getting started
+The repository includes a README with local start steps. Observed install/run commands in that README:
 
-## Tech Stack
+- Verify Node.js is installed:
+  - `node --version`
+  - `npm --version`
 
-- **Backend**: Node.js, Express, Multer
-- **Frontend**: React, Vite, Tailwind CSS
-- **Storage**: Temporary filesystem with automatic cleanup
+- Backend:
+  - `cd backend`
+  - `npm install`
+  - `npm start`
+  - (README indicates the backend runs on http://localhost:3000)
 
-## Setup Instructions
+- Frontend:
+  - `cd frontend`
+  - `npm install`
+  - `npm run dev`
+  - (README indicates the frontend runs on http://localhost:5173)
 
-### Step 1: Install Backend Dependencies
+These commands and ports are taken from the repository README; contributors should confirm runtime behavior against the actual code in backend/server.js and frontend configuration.
 
-Open a terminal in the `backend` folder and run:
-```bash
-cd backend
-npm install
-```
+## Configuration
+- Frontend expects a BACKEND_URL environment variable (frontend uses VITE_BACKEND_URL in the documented deployment guidance).
+- The backend is configured in code (backend/server.js) and stores files under backend/uploads.
+- There is deployment guidance for Render inside frontend/render.yaml and in the existing README.
 
-### Step 2: Start Backend Server
+The repository does not contain a centralized configuration manifest beyond the files above. To inspect and change runtime configuration, review:
+- backend/server.js (code paths, upload handling, TTL)
+- frontend/src/App.jsx (frontend → backend URL usage)
+- frontend/render.yaml (observed deployment config)
 
-In the same terminal (backend folder):
-```bash
-npm start
-```
+## Development and quality notes
+Observed limitations and gaps in the current codebase:
+- Code generation: generateCode() returns a random 2‑digit value without checking for collisions — collisions can overwrite or confuse mappings.
+- Multer configuration: no documented file size or MIME-type limits are enforced.
+- In-memory fileMap: mappings are lost on server restart; orphan files may remain in backend/uploads.
+- CORS: enabled broadly via app.use(cors()) with no origin restrictions.
+- No rate limiting, authentication, or security headers (e.g., helmet).
+- The README mentions GET /api/health, but backend/server.js does not implement a health endpoint.
+- No tests, no CI workflows, and no linting/formatting config were observed.
 
-Backend runs on `http://localhost:3000`
+These are facts from the repository and should guide development priorities.
 
-### Step 3: Install Frontend Dependencies
+## Safety and responsible use
+There are important security and operational considerations present in the codebase:
+- Unrestricted uploads (no size/type limits) may allow disk exhaustion or upload of undesirable content.
+- Public, unauthenticated downloads: possession of a 2‑digit code grants access; codes are predictable and short.
+- Collision risk for codes can cause accidental overwrites or inconsistent behavior.
+- Open CORS and lack of rate-limiting increase exposure to abuse and DoS.
+- No startup cleanup routine to remove files that may have been left behind after a crash or restart.
 
-Open a NEW terminal in the `frontend` folder and run:
-```bash
-cd frontend
-npm install
-```
+Recommended mitigations (based on repository audit observations):
+- Add code uniqueness checks (retry generation until unused or return an error when exhausted).
+- Configure multer limits (fileSize) and optional MIME/type whitelisting.
+- Add rate limiting and security headers (express-rate-limit, helmet).
+- Restrict CORS origins via configuration.
+- Implement a startup cleanup to remove or reconcile stale files in backend/uploads.
+Contributors should prioritize these fixes before using the app in untrusted/public environments.
 
-### Step 4: Start Frontend Dev Server
+## Contributing
+There is no CONTRIBUTING.md observed. If you want to contribute or inspect internals, start by reviewing:
+- backend/server.js — upload/download flow, generateCode(), TTL cleanup
+- backend/uploads — storage behavior and possible orphan files
+- frontend/src/App.jsx — upload UI and backend URL usage
+- frontend/render.yaml — observed deployment settings
 
-In the same terminal (frontend folder):
-```bash
-npm run dev
-```
+Suggested first PRs (based on repository findings): add code uniqueness handling, enforce multer limits, add a health endpoint, restrict CORS, and add basic rate-limiting. Create issues or PRs following the repository’s GitHub flow.
 
-Frontend runs on `http://localhost:5173`
-
-## How It Works
-
-1. **Upload**: Drag & drop a file → Get a 2-digit code (e.g., "42")
-2. **Share**: Tell your students the code
-3. **Download**: Students enter code or visit `localhost:5173/42`
-
-## URL Structure
-
-- Upload: `POST /upload` (multipart/form-data)
-- Download: `GET /:code` (e.g., `/99`)
-- Health: `GET /api/health`
-
-## Auto-Deletion
-
-Files are automatically deleted from disk and memory after exactly 2 minutes (120,000ms) using `setTimeout` and `fs.unlink`.
-
-## Production Deployment (Render)
-
-### Backend Deployment
-
-1. Push your code to GitHub
-2. Go to [Render Dashboard](https://dashboard.render.com/)
-3. Click "New +" → "Web Service"
-4. Connect your GitHub repository
-5. Set root directory to `backend`
-6. Build Command: `npm install`
-7. Start Command: `node server.js`
-8. Click "Deploy Web Service"
-
-### Frontend Deployment
-
-1. Go to [Render Dashboard](https://dashboard.render.com/)
-2. Click "New +" → "Static Site"
-3. Connect your GitHub repository
-4. Set root directory to `frontend`
-5. Build Command: `npm install && npm run build`
-6. Publish Directory: `dist`
-7. Add Environment Variable:
-   - Key: `VITE_BACKEND_URL`
-   - Value: `https://letvler-share.onrender.com` (your backend URL)
-8. Click "Deploy Static Site"
-
-**Alternative:** Use the `render.yaml` file in the `frontend/` folder for automatic deployment configuration.
-
-### Production URL Structure
-
-- Frontend: `https://your-frontend-url.onrender.com`
-- Backend: `https://letvler-share.onrender.com`
-- Direct download: `https://letvler-share.onrender.com/99` (2-digit code)
-
-## Notes
-
-- Maximum 100 concurrent uploads (00-99)
-- With 2-minute auto-delete, slots free up quickly
-- Perfect for classroom presentations
-- Zero database setup required
+(There is no explicit contribution process or code of conduct documented in the repo files provided.)
