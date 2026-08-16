@@ -1,5 +1,32 @@
-# letvler-share
-> Letvler — a small React + Express app for ephemeral file sharing using random 2‑digit codes and filesystem storage.
+<p align="center">
+  <img src="./.github/readme-assets/signal.gif" alt="Animated signal / product visual for letvler-share" width="100%" />
+</p>
+
+<h1 align="center">letvler-share</h1>
+
+<p align="center"><strong>Letvler — a small React + Express app for ephemeral file sharing using random 2‑digit codes and filesystem storage.</strong></p>
+
+<p align="center"><code>REPO//SIGNAL</code> · <code>SIGNAL / PRODUCT</code> · <code>LOOPING README EXPERIENCE</code></p>
+
+## Live signal
+
+| Lens | Readout |
+| --- | --- |
+| Portfolio lane | **SIGNAL / PRODUCT** |
+| Code surface | **17** tracked files observed |
+| Primary materials | **JSON, JavaScript, React JSX, Markdown** |
+| Verification | **0** test-related files observed |
+
+> A moving scan of the project surface. The animated frame above is a lightweight visual signature; the sections below remain the source of truth for implementation details.
+
+## Motion map
+
+`SIGNAL` → `SHAPE` → `RELEASE`
+
+Use the animated banner as the first signal, then move into the implementation dossier. The recommended next step is to verify the documented setup command against the repository scripts before extending the project.
+
+<details open>
+<summary><strong>Open the full project dossier</strong></summary>
 
 ## Overview
 A lightweight two-tier web app: a Vite React frontend and a Node/Express backend that accepts single-file uploads, returns a 2‑digit code (00–99), and serves the file for a short time. Files are stored under backend/uploads and mappings are kept in memory.
@@ -107,3 +134,9 @@ There is no CONTRIBUTING.md observed. If you want to contribute or inspect inter
 Suggested first PRs (based on repository findings): add code uniqueness handling, enforce multer limits, add a health endpoint, restrict CORS, and add basic rate-limiting. Create issues or PRs following the repository’s GitHub flow.
 
 (There is no explicit contribution process or code of conduct documented in the repo files provided.)
+
+</details>
+
+---
+
+<p align="center"><sub>README motion system · visual layer by RepoSignal · implementation details remain project-specific</sub></p>
