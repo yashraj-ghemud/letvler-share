@@ -9,7 +9,7 @@ function App() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const BACKEND_URL = 'https://letvler-share.onrender.com'
+  const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://letvler-share.onrender.com'
 
   const handleDragOver = (e) => {
     e.preventDefault()
@@ -54,7 +54,7 @@ function App() {
       setUploadFileName(response.data.originalName)
       setError('')
     } catch (err) {
-      setError('Upload failed. Please try again.')
+      setError(err.response?.data?.error || 'Upload failed. Please try again.')
       console.error('Upload error:', err)
     } finally {
       setLoading(false)

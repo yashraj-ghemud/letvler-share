@@ -5,7 +5,9 @@ const fs = require('fs');
 const path = require('path');
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
+const LIFETIME_MS = 2 * 60 * 1000;
+const MAX_FILE_MB = Number(process.env.MAX_FILE_MB) || 50;
 
 // Middleware
 app.use(cors());
@@ -15,6 +17,11 @@ app.use(express.json());
 const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+// Codes live in memory, so files left over from an earlier run can never be downloaded. Remove them.
+for (const name of fs.readdirSync(uploadsDir)) {
+  if (/^\d+-\d+(-|$)/.test(name)) fs.unlinkSync(path.join(uploadsDir, name));
 }
 
 // In-memory storage for file mappings
@@ -27,15 +34,16 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, uniqueSuffix + '-' + file.originalname);
+    cb(null, uniqueSuffix);
   }
 });
 
-const upload = multer({ storage });
+const upload = multer({ storage, limits: { fileSize: MAX_FILE_MB * 1024 * 1024, files: 1 } }).single('file');
 
-// Generate random 2-digit code (00-99)
+// Pick a random code (00-99) that nobody is using right now. Returns null when all are taken.
 function generateCode() {
-  return Math.floor(Math.random() * 100).toString().padStart(2, '0');
+  const free = Array.from({ length: 100 }, (_, i) => String(i).padStart(2, '0')).filter((code) => !fileMap[code]);
+  return free.length ? free[Math.floor(Math.random() * free.length)] : null;
 }
 
 // Clean up file and memory
@@ -51,107 +59,61 @@ function cleanupFile(code, filePath) {
   console.log(`Removed code ${code} from memory`);
 }
 
+const EXPIRED_PAGE = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code expired</title>
+  <style>
+    body { background: #0a0a0a; color: #00ff00; font-family: 'Courier New', monospace; display: grid; place-items: center; height: 100vh; margin: 0; text-align: center; }
+  </style>
+</head>
+<body><h1>Code Expired or Invalid</h1></body>
+</html>`;
+
 // Upload endpoint
-app.post('/upload', upload.single('file'), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: 'No file uploaded' });
-  }
+app.post('/upload', (req, res) => {
+  upload(req, res, (err) => {
+    if (err) {
+      const tooBig = err.code === 'LIMIT_FILE_SIZE';
+      return res.status(tooBig ? 413 : 400).json({ error: tooBig ? `Files can be up to ${MAX_FILE_MB} MB` : 'Upload failed' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
 
-  const code = generateCode();
-  const filePath = req.file.path;
-  const originalName = req.file.originalname;
+    const code = generateCode();
+    if (!code) {
+      fs.unlink(req.file.path, () => {});
+      return res.status(503).json({ error: 'All 100 codes are in use. Try again in a minute.' });
+    }
 
-  // Store in memory
-  fileMap[code] = {
-    path: filePath,
-    originalName: originalName,
-    uploadedAt: Date.now()
-  };
+    const originalName = req.file.originalname;
+    fileMap[code] = { path: req.file.path, originalName, uploadedAt: Date.now() };
+    setTimeout(() => cleanupFile(code, req.file.path), LIFETIME_MS);
 
-  console.log(`File uploaded with code: ${code}, path: ${filePath}`);
+    res.json({ code, originalName, expiresAt: Date.now() + LIFETIME_MS });
+  });
+});
 
-  // Set timeout to delete after 2 minutes (120000 ms)
-  setTimeout(() => {
-    cleanupFile(code, filePath);
-  }, 120000);
-
-  res.json({ code, originalName });
+// Health check. It reports how many codes are live, never which ones.
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', activeCodes: Object.keys(fileMap).length });
 });
 
 // Download endpoint via code
 app.get('/:code', (req, res) => {
-  const code = req.params.code;
-  
-  // Check if code exists
-  if (!fileMap[code]) {
-    return res.status(404).send(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Code Expired</title>
-        <style>
-          body {
-            background: #0a0a0a;
-            color: #00ff00;
-            font-family: 'Courier New', monospace;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            margin: 0;
-          }
-        </style>
-      </head>
-      <body>
-        <h1>Code Expired or Invalid</h1>
-      </body>
-      </html>
-    `);
+  const fileInfo = /^\d\d$/.test(req.params.code) ? fileMap[req.params.code] : null;
+  if (!fileInfo || !fs.existsSync(fileInfo.path)) {
+    return res.status(404).send(EXPIRED_PAGE);
   }
 
-  const fileInfo = fileMap[code];
-  const filePath = fileInfo.path;
-
-  // Check if file still exists on disk
-  if (!fs.existsSync(filePath)) {
-    delete fileMap[code];
-    return res.status(404).send(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Code Expired</title>
-        <style>
-          body {
-            background: #0a0a0a;
-            color: #00ff00;
-            font-family: 'Courier New', monospace;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            margin: 0;
-          }
-        </style>
-      </head>
-      <body>
-        <h1>Code Expired or Invalid</h1>
-      </body>
-      </html>
-    `);
-  }
-
-  // Trigger file download
-  res.download(filePath, fileInfo.originalName, (err) => {
-    if (err) {
-      console.error('Error downloading file:', err);
+  res.download(fileInfo.path, fileInfo.originalName, (err) => {
+    if (err && !res.headersSent) {
       res.status(500).json({ error: 'Download failed' });
     }
   });
-});
-
-// Health check
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', activeCodes: Object.keys(fileMap) });
 });
 
 app.listen(PORT, () => {
